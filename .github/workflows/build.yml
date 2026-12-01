@@ -92,7 +92,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KuroCat-Windows-x64
-          path: windows/KuroCat.exe
+          path: |
+            windows/KuroCat.exe
+            windows/install.bat
+            windows/install.ps1
+            windows/uninstall.bat
+            windows/uninstall.ps1
 
   build-macos:
     runs-on: macos-latest
@@ -231,7 +236,9 @@ jobs:
       - name: Rename and zip Windows binary
         run: |
           mv dist/KuroCat.exe dist/KuroCat-Windows-x64.exe
-          (cd dist && zip -q KuroCat-Windows-x64.zip KuroCat-Windows-x64.exe)
+          # 安装 / 卸载脚本和 exe 放在同一个 zip 里，解压后直接双击 install.bat 即可
+          (cd dist && zip -q KuroCat-Windows-x64.zip KuroCat-Windows-x64.exe install.bat install.ps1 uninstall.bat uninstall.ps1)
+          ls -l dist/KuroCat-Windows-x64.zip && unzip -l dist/KuroCat-Windows-x64.zip
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
