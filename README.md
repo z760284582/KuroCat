@@ -65,6 +65,7 @@ KuroCat is a black cat that sits on your desktop in front of a tiny keyboard and
 - **Skins & stats** — built-in Classic Black, Siamese, American Shorthair, Orange & White and Brown Mackerel Tabby, plus community `.kurocat` skins and `.kurokb` keyboards. 3 keyboard themes, 6+ eye colors, 5 sizes, a daily keystroke counter and live KPM.
 - **Three UI languages** — 简体中文 / English / Русский, in **Settings → Language** on every platform.
 - **Verified updates** — the in-app updater installs a release only when its SHA-256 matches the digest GitHub publishes for it (the China mirror is just a faster download source).
+- **Cat Workbench (Windows)** — a small panel docked next to the cat: sticky notes, today's plan, an off-work countdown lamp, a pomodoro timer and stretch reminders, all from the tray menu.
 
 <details>
 <summary><b>Built-in skins — 6-state previews</b></summary>
@@ -83,6 +84,31 @@ KuroCat is a black cat that sits on your desktop in front of a tiny keyboard and
 </p>
 
 </details>
+
+---
+
+## 🧰 Cat Workbench (sticky notes / plan / off-work timer / pomodoro)
+
+A small Windows-only panel that **docks next to the cat** and follows it around; click **Follow / Free** in the top-right corner to let it float, and drag the header to move it.
+
+Open it via **right-click the cat (or the tray icon) → 🧰 Cat Workbench → ✏️ Sticky notes / ✅ Today's plan / ⏱️ Off-work timer & pomodoro**.
+
+<p align="center">
+  <img src="docs/screenshots/workbench-notes.png" width="230" alt="Sticky notes"/>
+  <img src="docs/screenshots/workbench-plan.png" width="230" alt="Today's plan"/>
+  <img src="docs/screenshots/workbench-timer.png" width="230" alt="Off-work countdown and pomodoro"/>
+</p>
+
+| Tab | What it does | How to use |
+| :--- | :--- | :--- |
+| **Notes** | Multiple colored sticky notes, saved as you type | “＋ New note”, then type straight into the note (IME-friendly, `Enter` for a new line); `×` deletes it |
+| **Plan** | Today's checklist with strike-through | Type in the bottom field and press `Enter`; click a row to toggle done; `×` deletes; unfinished items roll over to the next day |
+| **Timer** | Off-work countdown lamp, pomodoro, stretch reminders | `− / ＋` changes the clock-out time; the lamp goes green (>1h) → amber (<1h) → red (<15min) and switches to an overtime countdown after that; pomodoro has start / pause / reset and a gear for focus / break / long-break / rounds |
+
+- **Stretch reminders** keep working when the panel is closed: a speech bubble pops over the cat's head asking you to stand up, drink water or stretch, and the cat reacts.
+- **Local data**: `%APPDATA%\KuroCat\workbench.json` (notes, today's tasks, durations) — plain text, delete it to reset.
+- **Open on launch**: add `--workbench` to the KuroCat shortcut.
+- Implemented for **Windows only** (`windows/src/ToolPanels.hpp`); macOS / Linux ports are not done yet.
 
 ---
 
@@ -107,11 +133,14 @@ open KuroCat.app
 </details>
 
 ### Windows (Windows 7 SP1 / 8 / 10 / 11 x64)
-1. Download the single-file `KuroCat-Windows-x64.exe` (~**802 KB**, zero external runtime dependencies). Double-click to run; lives in the system tray.
+1. **Install (recommended)**: unzip `KuroCat-Windows-x64.zip` and double-click **`install.bat`**. No admin needed — it installs to `%LOCALAPPDATA%\Programs\KuroCat`, adds Start Menu shortcuts (**KuroCat** / **卸载 KuroCat**) and launches the app.
+   - Flags: `/desktop` desktop shortcut, `/autostart` run at login, `/nolaunch` don't launch, `/noshortcut` portable install, `/n` preview only.
+   - Or skip installing and double-click `KuroCat.exe` — a single-file portable build.
 2. While **Full Click-Through** is active, exit or open the menu anytime via:
    - Global hotkey: **`Ctrl + Alt + Shift + P`**;
    - Temporary unlock: hold **`Alt`** and right-click / drag the cat;
    - System tray icon, or **double-click `KuroCat.exe` again** to reset click-through and open the menu.
+3. **Uninstall**: Start Menu → **卸载 KuroCat**, or run `uninstall.bat` in the install folder. Removes the program, shortcuts, registry settings, autostart and `%APPDATA%\KuroCat` (including workbench data); `uninstall.bat /keep-skins` keeps skins, `/n` previews, `/y` skips the prompt.
 
 <details>
 <summary>❓ Windows FAQ & Build from Source</summary>
@@ -120,13 +149,16 @@ open KuroCat.app
 - **Cat disappears in-game?** Switch the game from *Exclusive Fullscreen* to *Borderless / Windowed Fullscreen*.
 - **Still prompted to update after downloading?** An older process was still running; newer builds auto-close older instances on launch.
 
-**Build from source (MSVC / MinGW / CMake):**
+**Build `KuroCat.exe` from source:**
 ```bat
 cd windows
 build.bat
 :: Or via CMake
 cmake -B build && cmake --build build --config Release
 ```
+- With Visual Studio: run `build.bat` from the **x64 Native Tools Command Prompt for VS** (MSVC branch, ~**2 MB** single file).
+- Without VS: install [MSYS2](https://www.msys2.org/) and `pacman -S mingw-w64-x86_64-gcc`; `build.bat` looks for `g++` in `%LOCALAPPDATA%\Programs\msys64\mingw64`, `C:\msys64\mingw64` and similar locations before giving up.
+- The resulting `windows\KuroCat.exe` runs by double-click; run `install.bat` to add it to the Start Menu.
 
 </details>
 
