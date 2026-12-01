@@ -80,12 +80,24 @@
 | **P2** | ✅ **已完成** | **收录社区鸿蒙 PC 移植版**：README（英 / 中 / 俄）「生态与工具」表格新增 [kurocatforharmonyos](https://github.com/544138272/kurocatforharmonyos) 入口，注明未上架官方市场、通过 DevEco Studio 安装及 Dock 图标限制。 | 文档 | [#66](https://github.com/chanke17/KuroCat/issues/66) |
 | **P2** | 🟢 已完成，待发布 | **换肤过渡动画**：切换皮肤时新猫从左侧滑入、两猫顶头、旧猫从右侧滑出淡出（约 2 秒），设置可关闭（默认开启）。小豆泥、大比格及手柄姿态保持即时切换。时长与位移曲线由 `shared/SkinSwap.hpp` 统一供 Windows / Linux 使用，与 macOS 一致。 | macOS / Windows / Linux | [#76](https://github.com/chanke17/KuroCat/pull/76) |
 | **P2** | 🟢 已实现，待发版 | **触控板模式（macOS）**：指针设备是触控板（MacBook 内置触控板或外接 Magic Trackpad）且没有独立鼠标时，桌上的小鼠标换成一块 Magic Trackpad 式的整面玻璃触控板，键盘不变；左爪跟随指针在玻璃上的位置，拎起时随键盘一起带走，点击和滚动不改变触控板外观。数位板连接时数位板优先。「设置 → 互动 → 触控板」可选自动检测、始终显示触控板或始终显示鼠标。 | macOS | [触控板设计](trackpad-mode-design.md) |
+| **P2** | 🟡 Windows 已实现，其余两端待移植 | **猫猫工作台（便利贴 / 今日计划 / 下班倒计时 / 番茄钟 / 起身提醒）**：目前只有 Windows 端（`windows/src/ToolPanels.hpp`）；面板内细文案目前中英两套，俄语按英文兜底，未做三端一致与三语完整化。 | Windows（待 macOS / Linux） | 数据 `%APPDATA%\KuroCat\workbench.json`，`--workbench` 可开机直接打开 |
 
 ---
 
 ## 三、历史版本更新与 Bug 修复全量记录
 
 ### 未发布
+
+- **猫猫工作台（Windows，2026-12-01）**：新增 `windows/src/ToolPanels.hpp`，在托盘的「🧰 猫猫工作台」里打开一个贴在猫咪身边的小面板（可切「跟随 / 悬浮」，跟随猫咪拖动与缩放）。
+  - **便签**：多张彩色便利贴，内嵌原生 EDIT（中文输入法可用），边打边存；`＋ 新建便签` / `×` 删除。
+  - **计划**：今日任务清单，勾选后打勾 + 划线，`Enter` 添加、`×` 删除，跨天自动把未完成项顺延到新的一天。
+  - **计时**：下班倒计时三色灯（>1h 绿 / <1h 黄 / <15min 红，过点转「已下班 · 加班计时」并呼吸闪烁）、可配置番茄钟（专注 / 休息 / 长休 / 轮数，环形进度 + 番茄计数）、起身提醒（面板收起也生效，到点猫咪头顶冒气泡并做抬头 + 小星星动作）。
+  - 数据存 `%APPDATA%\KuroCat\workbench.json`（先写 `.tmp` 再原子替换）；支持 `--workbench` 启动参数；`main.cpp` 只加菜单、命令分发、housekeeping tick、z-order 豁免与退出清理。
+  - 已移植到 1.6.3 主线上（`feat/cat-workbench-1.6.3` 分支，cherry-pick 原 4 个提交并适配三语 `tr(zh,en,ru)` 与 `settings.language`）；面板内细文案目前中/英两套，俄语先按英文兜底（见 Backlog）。
+  - 仅 Windows 端实现，macOS / Linux 未移植（见 Backlog）。
+- **Windows 安装 / 卸载脚本（2026-12-01）**：新增 `windows/install.bat|ps1`（免管理员装到 `%LOCALAPPDATA%\Programs\KuroCat`、建开始菜单「KuroCat / 卸载 KuroCat」快捷方式、可选桌面图标与开机自启）与 `windows/uninstall.bat|ps1`（清程序、快捷方式、注册表、自启、`%APPDATA%\KuroCat`，支持 `/keep-skins` `/n` `/y`，安装目录退出后自动删除）。两者都是「ASCII 启动器 + UTF-8 BOM 的 PowerShell 脚本」，避免 cmd 在 65001/936 codepage 下把中文拆坏；CI 的 Windows 发布 zip 一并打包。
+- **Windows 构建脚本（2026-12-01）**：`build.bat` 在没有 MSVC 时自动到 `%LOCALAPPDATA%\Programs\msys64\mingw64`、`C:\msys64\mingw64` 等常见位置找 MinGW-w64；MinGW 分支补 `-lhid`（1.6.3 的 `GamepadInput.hpp` 用 `HidP_*`，MSVC 靠 `#pragma comment(lib,"hid.lib")`，MinGW 不认 pragma）；修掉 `echo ==>` 被 cmd 当重定向、每次编译生成 `Building`/`Built` 垃圾文件的问题。
+- **示例皮肤（2026-12-01）**：`skins/纯白素胚小猫.kurocat` 入库，`palette.pawPads` 由 `#F3A6B2` 改为 `#1B1B1B`（该字段只用于后脚爪垫，不影响前爪），供 1.6.3 的 `partTextures` 贴图渲染使用。
 
 - **macOS 改键工具下长时间运行卡死（2026-11-30）**：HID 管理器改为只创建一次并复用，部分设备被独占时不再反复重建，修复内核 HID 连接泄漏与内存上涨。
 - **Windows 渲染性能**：主合成从 GDI+ `CompositingQualityHighQuality` 改为 `HighSpeed`，并缓存键帽图例字体；720×640 基准 18.4ms→约4.1ms，1080×960 36.6ms→约6.7ms，视觉差平均 1.06/255，眼睛 80×80 超采样仍保留 HighQuality。
