@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-echo ==> Building KuroCat.exe (Windows native C++17 / Win32 + GDI+ + Raw Input)...
+echo [1/2] Building KuroCat.exe (Windows native C++17 / Win32 + GDI+ + Raw Input)...
 
 where cl >nul 2>nul
 if %ERRORLEVEL%==0 (
@@ -14,7 +14,7 @@ if %ERRORLEVEL%==0 (
        user32.lib gdi32.lib gdiplus.lib shell32.lib advapi32.lib winhttp.lib wtsapi32.lib ole32.lib
     if %ERRORLEVEL% neq 0 exit /b %ERRORLEVEL%
     del /q main.obj resource.res 2>nul
-    echo ==> Built successfully with MSVC: %~dp0KuroCat.exe
+    echo [2/2] Built successfully with MSVC: %~dp0KuroCat.exe
     exit /b 0
 )
 
@@ -27,7 +27,7 @@ if %ERRORLEVEL%==0 (
         -luser32 -lgdi32 -lgdiplus -lshell32 -ladvapi32 -lwinhttp -lwtsapi32 -lole32 -lhid
     if %ERRORLEVEL% neq 0 exit /b %ERRORLEVEL%
     del /q resource.o 2>nul
-    echo ==> Built successfully with MinGW: %~dp0KuroCat.exe
+    echo [2/2] Built successfully with MinGW: %~dp0KuroCat.exe
     exit /b 0
 )
 
