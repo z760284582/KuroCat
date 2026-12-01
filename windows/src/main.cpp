@@ -4218,19 +4218,19 @@ void showContextMenu(AppState& app, POINT screenPt) {
     {
         HMENU toolsMenu = CreatePopupMenu();
         AppendMenuW(toolsMenu, MF_STRING, CMD_TOOLS_NOTES,
-            tr(L"\u270F\uFE0F \u4FBF\u5229\u8D34\uFF08\u4FBF\u7B7A\uFF09", L"\u270F\uFE0F Sticky notes"));
+            tr(L"\u270F\uFE0F \u4FBF\u5229\u8D34\uFF08\u4FBF\u7B7A\uFF09", L"\u270F\uFE0F Sticky notes", L"\u270F\uFE0F Стикеры"));
         AppendMenuW(toolsMenu, MF_STRING, CMD_TOOLS_PLAN,
-            tr(L"\u2705 \u4ECA\u65E5\u8BA1\u5212", L"\u2705 Today's plan"));
+            tr(L"\u2705 \u4ECA\u65E5\u8BA1\u5212", L"\u2705 Today's plan", L"\u2705 План на сегодня"));
         AppendMenuW(toolsMenu, MF_STRING, CMD_TOOLS_TIMER,
-            tr(L"\u23F1\uFE0F \u4E0B\u73ED\u5012\u8BA1\u65F6 / \u756A\u8304\u949F", L"\u23F1\uFE0F Off-work timer / Pomodoro"));
+            tr(L"\u23F1\uFE0F \u4E0B\u73ED\u5012\u8BA1\u65F6 / \u756A\u8304\u949F", L"\u23F1\uFE0F Off-work timer / Pomodoro", L"\u23F1\uFE0F Таймер до конца дня / Помодоро"));
         AppendMenuW(toolsMenu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(toolsMenu, MF_STRING, CMD_TOOLS_TOGGLE,
-            toolPanelsIsOpen() ? tr(L"\u6536\u8D77\u5DE5\u4F5C\u53F0", L"Hide workbench")
-                               : tr(L"\u6253\u5F00\u5DE5\u4F5C\u53F0", L"Open workbench"));
+            toolPanelsIsOpen() ? tr(L"\u6536\u8D77\u5DE5\u4F5C\u53F0", L"Hide workbench", L"Скрыть панель")
+                               : tr(L"\u6253\u5F00\u5DE5\u4F5C\u53F0", L"Open workbench", L"Открыть панель"));
         AppendMenuW(toolsMenu, MF_STRING | (toolPanelsReminderOn() ? MF_CHECKED : 0), CMD_TOOLS_TOGGLE_REMIND,
-            tr(L"\u8D77\u8EAB\u63D0\u9192\uFF08\u8D70\u52A8 / \u559D\u6C34 / \u4F38\u61D2\u8170\uFF09", L"Stretch reminders (move / water / stretch)"));
+            tr(L"\u8D77\u8EAB\u63D0\u9192\uFF08\u8D70\u52A8 / \u559D\u6C34 / \u4F38\u61D2\u8170\uFF09", L"Stretch reminders (move / water / stretch)", L"Напоминания размяться"));
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)toolsMenu,
-            tr(L"\U0001F9F0 \u732B\u55B5\u5DE5\u4F5C\u53F0", L"\U0001F9F0 Cat Workbench"));
+            tr(L"\U0001F9F0 \u732B\u55B5\u5DE5\u4F5C\u53F0", L"\U0001F9F0 Cat Workbench", L"\U0001F9F0 Рабочая панель кота"));
     }
 
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);

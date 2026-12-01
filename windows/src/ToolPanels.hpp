@@ -1,4 +1,4 @@
-﻿// =============================================================================
+// =============================================================================
 //  ToolPanels.hpp — 「猫猫工作台」: a cat-attached productivity panel for KuroCat
 //  (Windows native build only; included by main.cpp inside its anonymous namespace)
 //
@@ -535,10 +535,12 @@ struct WbPanel {
 
     void markDirty();
     void flushSave(bool force);
-    std::wstring T(const wchar_t* zh, const wchar_t* en) const {
-        return app && app->settings.isEnglish ? std::wstring(en) : std::wstring(zh);
+    std::wstring T(const wchar_t* zh, const wchar_t* eng) const {
+        return en() ? std::wstring(eng) : std::wstring(zh);
     }
-    bool en() const { return app && app->settings.isEnglish; }
+    // 1.6.3 起语言是 settings.language（0 中文 / 1 English / 2 Русский）。
+    // 工作台目前只做了中英，俄语先用英文兜底（已在 PRODUCT_PROGRESS 记待办）。
+    bool en() const { return app && app->settings.language != 0; }
 
     void open(int tab);
     void showTab(int t);
@@ -1807,7 +1809,7 @@ void WbPanel::fireReminder() {
         L"看看六米外的地方 20 秒，眼睛也需要喘口气。",
         L"站起来活动 1 分钟，猫猫陪你一起伸懒腰。"
     };
-    static const wchar_t* en[] = {
+    static const wchar_t* enTexts[] = {
         L"Stand up and stretch — your back will thank you.",
         L"Drink some water and roll your shoulders.",
         L"Look 6 m away for 20 seconds and rest your eyes.",
@@ -1817,7 +1819,7 @@ void WbPanel::fireReminder() {
     ++remindIdx;
     MessageBeep(MB_ICONASTERISK);
     wbBubbleShow(app, T(L"该起来动一动啦", L"Time to move"),
-                 app && app->settings.isEnglish ? std::wstring(en[i]) : std::wstring(zh[i]), 7.0);
+                 en() ? std::wstring(enTexts[i]) : std::wstring(zh[i]), 7.0);
     nudgeCat(1);
     nextRemind = nowSeconds() + data.s.remindMin * 60.0;
     InvalidateRect(hwnd, nullptr, FALSE);
