@@ -1,4 +1,4 @@
-#ifndef _WIN32_WINNT
+﻿#ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0601
 #endif
 #ifndef WINVER
@@ -51,6 +51,9 @@ __CRT_UUID_DECL(IAudioMeterInformation, 0xc02216f6, 0x8c67, 0x4b5b,
 #include <thread>
 #include <mutex>
 #include <condition_variable>
+#include <map>
+#include <cstdarg>
+#include <cstdio>
 #include "KeyMap.hpp"
 #include "../../shared/UpdateVerify.hpp"
 #include "InputEngine.hpp"
@@ -166,6 +169,11 @@ enum MenuCmd : UINT {
     CMD_OPEN_KB_PLAZA,
     CMD_OPEN_KB_DIR,
     CMD_OPEN_SETTINGS,
+    CMD_TOOLS_NOTES,          // 猫猫工作台：便利贴
+    CMD_TOOLS_PLAN,           // 猫猫工作台：今日计划
+    CMD_TOOLS_TIMER,          // 猫猫工作台：下班倒计时 / 番茄钟
+    CMD_TOOLS_TOGGLE,         // 显示 / 收起工作台
+    CMD_TOOLS_TOGGLE_REMIND,  // 起身提醒开关
     CMD_BATCH_DELETE_SKINS,
     CMD_LANG_RU,
     CMD_SKIN_SELECT_BASE = 4000,  // + index into AppState::skins.skins
@@ -410,6 +418,8 @@ struct AppState {
 
 AppState* g_app = nullptr;
 
+#include "ToolPanels.hpp" // 「猫猫工作台」：便利贴 / 计划表 / 下班倒计时 + 番茄钟 + 起身提醒
+
 HICON createCatTrayIcon();
 
 // MARK: - Windows Auto-Start (HKCU\Software\Microsoft\Windows\CurrentVersion\Run)
@@ -541,10 +551,11 @@ bool isForegroundFullscreen(HWND selfHwnd) {
 
 bool hasVisibleWindowAbove(HWND hwnd) {
     if (!hwnd) return false;
+    HWND workbench = toolPanelsHwnd(); // 工作台面板是「自己人」，别让它把猫顶下去
     HWND prev = GetWindow(hwnd, GW_HWNDPREV);
     int steps = 0;
     while (prev && steps++ < 16) {
-        if (IsWindowVisible(prev)) {
+        if (prev != workbench && IsWindowVisible(prev)) {
             RECT r = {};
             if (GetWindowRect(prev, &r) && (r.right - r.left) > 4 && (r.bottom - r.top) > 4) {
                 return true;
@@ -1492,6 +1503,9 @@ void housekeeping(AppState& app) {
     if (now < app.nextHousekeepingTime) return;
     app.nextHousekeepingTime = now + 0.5;
     if (!app.hwnd) return;
+
+    // 「猫猫工作台」：起身提醒 / 气泡淡出（面板自己另有 100ms 定时器负责界面与番茄钟）
+    toolPanelsTick(app, now);
 
     // Read background WASAPI polling result without blocking the UI thread
     bool prevMusic = app.physics.isMusicPlaying;
@@ -4200,6 +4214,25 @@ void showContextMenu(AppState& app, POINT screenPt) {
     // Unified Settings window
     AppendMenuW(menu, MF_STRING, CMD_OPEN_SETTINGS, tr(L"\u2699\uFE0F \u8BBE\u7F6E\u2026", L"\u2699\uFE0F Settings...", L"\u2699\uFE0F Настройки..."));
 
+    // 猫猫工作台：便利贴 / 计划表 / 下班倒计时 + 番茄钟
+    {
+        HMENU toolsMenu = CreatePopupMenu();
+        AppendMenuW(toolsMenu, MF_STRING, CMD_TOOLS_NOTES,
+            tr(L"\u270F\uFE0F \u4FBF\u5229\u8D34\uFF08\u4FBF\u7B7A\uFF09", L"\u270F\uFE0F Sticky notes"));
+        AppendMenuW(toolsMenu, MF_STRING, CMD_TOOLS_PLAN,
+            tr(L"\u2705 \u4ECA\u65E5\u8BA1\u5212", L"\u2705 Today's plan"));
+        AppendMenuW(toolsMenu, MF_STRING, CMD_TOOLS_TIMER,
+            tr(L"\u23F1\uFE0F \u4E0B\u73ED\u5012\u8BA1\u65F6 / \u756A\u8304\u949F", L"\u23F1\uFE0F Off-work timer / Pomodoro"));
+        AppendMenuW(toolsMenu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(toolsMenu, MF_STRING, CMD_TOOLS_TOGGLE,
+            toolPanelsIsOpen() ? tr(L"\u6536\u8D77\u5DE5\u4F5C\u53F0", L"Hide workbench")
+                               : tr(L"\u6253\u5F00\u5DE5\u4F5C\u53F0", L"Open workbench"));
+        AppendMenuW(toolsMenu, MF_STRING | (toolPanelsReminderOn() ? MF_CHECKED : 0), CMD_TOOLS_TOGGLE_REMIND,
+            tr(L"\u8D77\u8EAB\u63D0\u9192\uFF08\u8D70\u52A8 / \u559D\u6C34 / \u4F38\u61D2\u8170\uFF09", L"Stretch reminders (move / water / stretch)"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)toolsMenu,
+            tr(L"\U0001F9F0 \u732B\u55B5\u5DE5\u4F5C\u53F0", L"\U0001F9F0 Cat Workbench"));
+    }
+
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     {
         std::wstring clTxt = std::wstring(tr(L"\u2728 \u66F4\u65B0\u65E5\u5FD7 (v", L"\u2728 What's New (v", L"\u2728 Что нового (v")) + APP_VERSION + L")";
@@ -4243,6 +4276,21 @@ void showContextMenu(AppState& app, POINT screenPt) {
     DestroyMenu(menu);
 
     switch (cmd) {
+        case CMD_TOOLS_NOTES:
+            toolPanelsShow(app, 0);
+            break;
+        case CMD_TOOLS_PLAN:
+            toolPanelsShow(app, 1);
+            break;
+        case CMD_TOOLS_TIMER:
+            toolPanelsShow(app, 2);
+            break;
+        case CMD_TOOLS_TOGGLE:
+            toolPanelsToggle(app);
+            break;
+        case CMD_TOOLS_TOGGLE_REMIND:
+            toolPanelsSetReminder(app, !toolPanelsReminderOn());
+            break;
         case CMD_TOGGLE_VISIBLE:
             setPetVisible(app, !app.isVisible, true);
             break;
@@ -5468,6 +5516,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                         app->menuOwnerHwnd = nullptr;
                     }
                     if (app->dressingRoom) DestroyWindow(app->dressingRoom);
+                    toolPanelsShutdown(); // 工作台面板 + 提醒气泡（含数据落盘）
                     if (app->updateWnd && IsWindow(app->updateWnd)) {
                         app->replacingUpdateWnd = true;
                         DestroyWindow(app->updateWnd);
@@ -5842,6 +5891,18 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             app.changelogPending = true;
             SetTimer(app.hwnd, TIMER_CHANGELOG, 1200, nullptr);
         }
+    }
+
+    // 命令行 --workbench：打开 KuroCat 时直接把「猫猫工作台」摆出来（也方便冒烟测试）
+    {
+        int argcW = 0;
+        LPWSTR* argvW = CommandLineToArgvW(GetCommandLineW(), &argcW);
+        bool openWorkbench = false;
+        for (int i = 0; argvW && i < argcW; ++i) {
+            if (wcscmp(argvW[i], L"--workbench") == 0) openWorkbench = true;
+        }
+        if (argvW) LocalFree(argvW);
+        if (openWorkbench) toolPanelsShow(app, -1); // 沿用上次停留的标签页
     }
 
     app.audioPollingEnabled.store(app.settings.autoHeadphonesOnMusic, std::memory_order_relaxed);
