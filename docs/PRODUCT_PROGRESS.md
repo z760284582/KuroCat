@@ -80,7 +80,7 @@
 | **P2** | ✅ **已完成** | **收录社区鸿蒙 PC 移植版**：README（英 / 中 / 俄）「生态与工具」表格新增 [kurocatforharmonyos](https://github.com/544138272/kurocatforharmonyos) 入口，注明未上架官方市场、通过 DevEco Studio 安装及 Dock 图标限制。 | 文档 | [#66](https://github.com/chanke17/KuroCat/issues/66) |
 | **P2** | 🟢 已完成，待发布 | **换肤过渡动画**：切换皮肤时新猫从左侧滑入、两猫顶头、旧猫从右侧滑出淡出（约 2 秒），设置可关闭（默认开启）。小豆泥、大比格及手柄姿态保持即时切换。时长与位移曲线由 `shared/SkinSwap.hpp` 统一供 Windows / Linux 使用，与 macOS 一致。 | macOS / Windows / Linux | [#76](https://github.com/chanke17/KuroCat/pull/76) |
 | **P2** | 🟢 已实现，待发版 | **触控板模式（macOS）**：指针设备是触控板（MacBook 内置触控板或外接 Magic Trackpad）且没有独立鼠标时，桌上的小鼠标换成一块 Magic Trackpad 式的整面玻璃触控板，键盘不变；左爪跟随指针在玻璃上的位置，拎起时随键盘一起带走，点击和滚动不改变触控板外观。数位板连接时数位板优先。「设置 → 互动 → 触控板」可选自动检测、始终显示触控板或始终显示鼠标。 | macOS | [触控板设计](trackpad-mode-design.md) |
-| **P2** | 🟡 Windows 已实现，其余两端待移植 | **猫猫工作台（便利贴 / 今日计划 / 下班倒计时 / 番茄钟 / 起身提醒）**：目前只有 Windows 端（`windows/src/ToolPanels.hpp`）；面板内细文案目前中英两套，俄语按英文兜底，未做三端一致与三语完整化。 | Windows（待 macOS / Linux） | 数据 `%APPDATA%\KuroCat\workbench.json`，`--workbench` 可开机直接打开 |
+| **P2** | 🟡 Windows 已实现，其余两端待移植 | **猫猫工作台（便利贴 / 一周计划 / 下班倒计时 / 番茄钟 / 起身提醒）**：目前只有 Windows 端（`windows/src/ToolPanels.hpp`）；计划表按日期存（一周视图 + 历史留档，最近 180 天）；面板内细文案目前中英两套，俄语按英文兜底，未做三端一致与三语完整化。 | Windows（待 macOS / Linux） | 数据 `%APPDATA%\KuroCat\workbench.json`，`--workbench` 可开机直接打开 |
 
 ---
 
@@ -90,7 +90,7 @@
 
 - **猫猫工作台（Windows，2026-12-01）**：新增 `windows/src/ToolPanels.hpp`，在托盘的「🧰 猫猫工作台」里打开一个贴在猫咪身边的小面板（可切「跟随 / 悬浮」，跟随猫咪拖动与缩放）。
   - **便签**：多张彩色便利贴，内嵌原生 EDIT（中文输入法可用），边打边存；`＋ 新建便签` / `×` 删除。
-  - **计划**：今日任务清单，勾选后打勾 + 划线，`Enter` 添加、`×` 删除，跨天自动把未完成项顺延到新的一天。
+  - **计划（一周视图）**：周一到周日一条日期条，点哪天看哪天的任务（有任务的日子带小圆点，全部完成变绿），`‹ ›` 翻周、`今天` 回本周；`Enter` 添加到当前选中日、`×` 删除。任务按天各自留档（不再跨天清掉），所以**第二天仍能翻回来看昨天写了什么**；旧版单日 `tasks` 数据会自动迁移到当天。
   - **计时**：下班倒计时三色灯（>1h 绿 / <1h 黄 / <15min 红，过点转「已下班 · 加班计时」并呼吸闪烁）、可配置番茄钟（专注 / 休息 / 长休 / 轮数，环形进度 + 番茄计数）、起身提醒（面板收起也生效，到点猫咪头顶冒气泡并做抬头 + 小星星动作）。
   - 数据存 `%APPDATA%\KuroCat\workbench.json`（先写 `.tmp` 再原子替换）；支持 `--workbench` 启动参数；`main.cpp` 只加菜单、命令分发、housekeeping tick、z-order 豁免与退出清理。
   - 已移植到 1.6.3 主线上（`feat/cat-workbench-1.6.3` 分支，cherry-pick 原 4 个提交并适配三语 `tr(zh,en,ru)` 与 `settings.language`）；面板内细文案目前中/英两套，俄语先按英文兜底（见 Backlog）。

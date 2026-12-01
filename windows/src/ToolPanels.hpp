@@ -4,7 +4,7 @@
 //
 //  三块内容，挂在猫咪身边：
 //    · 便利贴   多张彩色便签，内嵌原生 EDIT（支持中文输入法），自动保存
-//    · 计划表   今日任务清单，勾选后打勾划线，自动跨天滚动
+//    · 计划表   一周视图（周一到周日），每天各自留档；勾选后打勾划线
 //    · 计时器   下班倒计时灯（含「已下班 / 加班」状态）+ 番茄钟 + 健康提醒
 //
 //  设计约定：所有尺寸都是 96-DPI 设计单位，绘制时统一乘 DPI 缩放 k；
@@ -74,6 +74,77 @@ inline double wbSecondsOfDay() {
 }
 
 // -----------------------------------------------------------------------------
+// 日期工具（计划表按天存，只处理 "YYYY-MM-DD" 这种日期字符串）
+// -----------------------------------------------------------------------------
+inline SYSTEMTIME wbDateToSys(const std::wstring& date) {
+    SYSTEMTIME st = {};
+    swscanf_s(date.c_str(), L"%hu-%hu-%hu", &st.wYear, &st.wMonth, &st.wDay);
+    // swscanf 不会填 wDayOfWeek，过一遍 FILETIME 让它归一化（星期几、闰月等）
+    FILETIME ft = {};
+    SYSTEMTIME norm = {};
+    if (SystemTimeToFileTime(&st, &ft) && FileTimeToSystemTime(&ft, &norm)) return norm;
+    return st;
+}
+
+inline std::wstring wbSysToDate(const SYSTEMTIME& st) {
+    return wbFmt(L"%04d-%02d-%02d", st.wYear, st.wMonth, st.wDay);
+}
+
+inline std::wstring wbDateAddDays(const std::wstring& date, int days) {
+    SYSTEMTIME st = wbDateToSys(date);
+    if (st.wYear < 1970) return date;
+    FILETIME ft = {};
+    if (!SystemTimeToFileTime(&st, &ft)) return date;
+    ULARGE_INTEGER u = {};
+    u.LowPart = ft.dwLowDateTime;
+    u.HighPart = ft.dwHighDateTime;
+    u.QuadPart += (long long)days * 864000000000LL;
+    ft.dwLowDateTime = u.LowPart;
+    ft.dwHighDateTime = u.HighPart;
+    SYSTEMTIME out = {};
+    if (!FileTimeToSystemTime(&ft, &out)) return date;
+    return wbSysToDate(out);
+}
+
+// 0 = 周一 … 6 = 周日
+inline int wbWeekdayIndex(const std::wstring& date) {
+    SYSTEMTIME st = wbDateToSys(date);
+    return ((int)st.wDayOfWeek + 6) % 7;
+}
+
+inline std::wstring wbWeekStartOf(const std::wstring& date) {
+    return wbDateAddDays(date, -wbWeekdayIndex(date));
+}
+
+inline int wbDaysBetween(const std::wstring& from, const std::wstring& to) {
+    SYSTEMTIME a = wbDateToSys(from), b = wbDateToSys(to);
+    FILETIME fa = {}, fb = {};
+    if (!SystemTimeToFileTime(&a, &fa) || !SystemTimeToFileTime(&b, &fb)) return 0;
+    ULARGE_INTEGER ua = {}, ub = {};
+    ua.LowPart = fa.dwLowDateTime; ua.HighPart = fa.dwHighDateTime;
+    ub.LowPart = fb.dwLowDateTime; ub.HighPart = fb.dwHighDateTime;
+    return (int)(((long long)ub.QuadPart - (long long)ua.QuadPart) / 864000000000LL);
+}
+
+inline std::wstring wbMonthDayText(const std::wstring& date, bool en) {
+    SYSTEMTIME st = wbDateToSys(date);
+    if (en) {
+        static const wchar_t* mon[] = { L"Jan", L"Feb", L"Mar", L"Apr", L"May", L"Jun",
+                                        L"Jul", L"Aug", L"Sep", L"Oct", L"Nov", L"Dec" };
+        int m = wbClamp((int)st.wMonth, 1, 12) - 1;
+        return wbFmt(L"%ls %d", mon[m], (int)st.wDay);
+    }
+    return wbFmt(L"%02d月%02d日", (int)st.wMonth, (int)st.wDay);
+}
+
+inline std::wstring wbWeekdayShort(const std::wstring& date, bool en) {
+    static const wchar_t* zh[] = { L"一", L"二", L"三", L"四", L"五", L"六", L"日" };
+    static const wchar_t* enw[] = { L"Mon", L"Tue", L"Wed", L"Thu", L"Fri", L"Sat", L"Sun" };
+    int i = wbClamp(wbWeekdayIndex(date), 0, 6);
+    return en ? std::wstring(enw[i]) : std::wstring(zh[i]);
+}
+
+// -----------------------------------------------------------------------------
 // 数据模型（持久化到 %APPDATA%\KuroCat\workbench.json）
 // -----------------------------------------------------------------------------
 struct WbNote {
@@ -104,8 +175,10 @@ struct WbSettings {
 
 struct WbData {
     std::vector<WbNote> notes;
-    std::string planDay; // "YYYY-MM-DD"
-    std::vector<WbTask> tasks;
+    // 计划表按日期存：一周里每天的任务都各自保留，明天照样能看到今天写了什么。
+    std::map<std::wstring, std::vector<WbTask>> plans; // "YYYY-MM-DD" -> tasks
+    std::wstring planSelected; // 当前选中的日期（空 = 今天）
+    std::wstring planToday;    // 上次落盘时的「今天」，跨天时用来把选中日跟进到新的一天
     WbSettings s;
 
     bool dirty = false;
@@ -176,7 +249,7 @@ inline std::wstring wbJsonEscape(const std::wstring& s) {
 
 inline void wbSaveData(WbData& d) {
     wbEnsureDataDir();
-    std::wstring j = L"{\n  \"version\": 1,\n  \"planDay\": \"" + wbJsonEscape(utf8ToWide(d.planDay)) + L"\",\n";
+    std::wstring j = L"{\n  \"version\": 2,\n";
     j += L"  \"notes\": [";
     for (size_t i = 0; i < d.notes.size(); ++i) {
         j += (i ? L",\n    " : L"\n    ");
@@ -184,13 +257,29 @@ inline void wbSaveData(WbData& d) {
     }
     j += d.notes.empty() ? L"],\n" : L"\n  ],\n";
 
-    j += L"  \"tasks\": [";
-    for (size_t i = 0; i < d.tasks.size(); ++i) {
-        j += (i ? L",\n    " : L"\n    ");
-        j += L"{ \"done\": " + std::wstring(d.tasks[i].done ? L"true" : L"false")
-           + L", \"text\": \"" + wbJsonEscape(d.tasks[i].text) + L"\" }";
+    j += L"  \"planToday\": \"" + wbJsonEscape(d.planToday) + L"\",\n";
+    j += L"  \"planSelected\": \"" + wbJsonEscape(d.planSelected) + L"\",\n";
+    {
+        // 一周视图：按天存，保留最近 180 天，避免文件无限膨胀
+        const std::wstring oldest = d.planToday.empty() ? std::wstring() : wbDateAddDays(d.planToday, -180);
+        bool firstDay = true;
+        std::wstring plansJson;
+        for (const auto& kv : d.plans) {
+            if (kv.first.size() != 10) continue;
+            if (!oldest.empty() && kv.first < oldest) continue;
+            plansJson += firstDay ? L"\n    " : L",\n    ";
+            firstDay = false;
+            plansJson += L"\"" + wbJsonEscape(kv.first) + L"\": [";
+            for (size_t i = 0; i < kv.second.size(); ++i) {
+                plansJson += (i ? L", " : L" ");
+                plansJson += L"{ \"done\": " + std::wstring(kv.second[i].done ? L"true" : L"false")
+                           + L", \"text\": \"" + wbJsonEscape(kv.second[i].text) + L"\" }";
+            }
+            plansJson += L" ]";
+        }
+        j += L"  \"plans\": {";
+        j += firstDay ? L"},\n" : (plansJson + L"\n  },\n");
     }
-    j += d.tasks.empty() ? L"],\n" : L"\n  ],\n";
 
     const WbSettings& s = d.s;
     j += L"  \"settings\": {\n";
@@ -236,7 +325,7 @@ inline void wbLoadData(WbData& d) {
     if (!parser.parseDocument(root, err) || root.type != skinjson::Value::JObject) return;
 
     d.notes.clear();
-    d.tasks.clear();
+    d.plans.clear();
     if (const skinjson::Value* notes = root.get("notes")) {
         if (notes->type == skinjson::Value::JArray) {
             for (const skinjson::Value& n : notes->items) {
@@ -248,18 +337,47 @@ inline void wbLoadData(WbData& d) {
             }
         }
     }
-    if (const skinjson::Value* tasks = root.get("tasks")) {
-        if (tasks->type == skinjson::Value::JArray) {
+    if (const skinjson::Value* plans = root.get("plans")) {
+        if (plans->type == skinjson::Value::JObject) {
+            for (size_t i = 0; i < plans->keys.size() && i < plans->items.size(); ++i) {
+                const std::wstring day = utf8ToWide(plans->keys[i]);
+                if (day.size() != 10) continue;
+                const skinjson::Value& arr = plans->items[i];
+                if (arr.type != skinjson::Value::JArray) continue;
+                std::vector<WbTask> list;
+                for (const skinjson::Value& t : arr.items) {
+                    if (t.type != skinjson::Value::JObject) continue;
+                    WbTask task;
+                    task.text = wbStr(t.get("text"));
+                    task.done = wbBool(t.get("done"), false);
+                    list.push_back(task);
+                }
+                if (!list.empty()) d.plans[day] = list;
+            }
+        }
+    }
+    d.planSelected = wbStr(root.get("planSelected"));
+    d.planToday = wbStr(root.get("planToday"));
+
+    // 旧版本是「单日 tasks 数组 + planDay」，这里迁移到当天，别丢用户数据
+    if (d.plans.empty()) {
+        const skinjson::Value* tasks = root.get("tasks");
+        if (tasks && tasks->type == skinjson::Value::JArray && !tasks->items.empty()) {
+            std::vector<WbTask> legacy;
             for (const skinjson::Value& t : tasks->items) {
                 if (t.type != skinjson::Value::JObject) continue;
                 WbTask task;
                 task.text = wbStr(t.get("text"));
                 task.done = wbBool(t.get("done"), false);
-                d.tasks.push_back(task);
+                legacy.push_back(task);
             }
+            std::wstring day = wbStr(root.get("planDay"));
+            if (day.size() != 10) day = wbTodayString();
+            if (!legacy.empty()) d.plans[day] = legacy;
         }
     }
-    d.planDay = wideToUtf8(wbStr(root.get("planDay")));
+    if (d.planToday.size() != 10) d.planToday = wbTodayString();
+    if (d.planSelected.size() != 10) d.planSelected = d.planToday;
 
     if (const skinjson::Value* sv = root.get("settings")) {
         if (sv->type == skinjson::Value::JObject) {
@@ -281,22 +399,13 @@ inline void wbLoadData(WbData& d) {
     }
 }
 
-// 跨天滚动：完成的清掉，未完成的顺延（只做一次，避免把当天新勾的也清掉）
+// 跨天：任务各自留在所属日期（明天照样能看到今天的记录），只把「今天」标记和选中日跟进
 inline bool wbRollPlanDay(WbData& d) {
-    std::string today = wideToUtf8(wbTodayString());
-    if (d.planDay == today) return false;
-    std::vector<WbTask> keep;
-    keep.reserve(d.tasks.size());
-    for (const WbTask& t : d.tasks) {
-        if (!t.done) keep.push_back(t);
-    }
-    if (d.planDay.empty()) {
-        // 第一次使用：别把用户手写的东西当成「昨天」清掉
-        d.planDay = today;
-        return false;
-    }
-    d.tasks.swap(keep);
-    d.planDay = today;
+    const std::wstring today = wbTodayString();
+    if (d.planToday == today) return false;
+    const std::wstring oldToday = d.planToday;
+    d.planToday = today;
+    if (d.planSelected.empty() || d.planSelected == oldToday) d.planSelected = today;
     d.dirty = true;
     return true;
 }
@@ -514,6 +623,7 @@ struct WbPanel {
     int hoverId = 0;
     float scrollNotes = 0.0f, scrollTasks = 0.0f;
     float maxScrollNotes = 0.0f, maxScrollTasks = 0.0f;
+    int planWeekOffset = 0; // 0 = 本周，-1 = 上周，+1 = 下周
     bool trackingLeave = false;
     bool userClosed = false;   // 用户主动收起（别被 tick 自动弹回来）
 
@@ -563,7 +673,6 @@ struct WbPanel {
 
 
     void addNote();
-    void addTask();
     void submitTask();
     void startPausePomodoro();
     void resetPomodoro();
@@ -572,6 +681,14 @@ struct WbPanel {
     void nudgeCat(int strength);
     void layoutFollowPosition();
     void tick();
+
+    // 计划表：一周视图
+    std::wstring viewWeekStart() const;
+    std::wstring& selectedDay();
+    std::vector<WbTask>& selectedTasks();
+    void selectDay(const std::wstring& day);
+    void shiftWeek(int weeks);
+    void updateTaskCue();
 };
 
 static WbPanel* g_wb = nullptr;
@@ -673,14 +790,29 @@ void WbPanel::computeLayout() {
         float contentBottom = 118.0f + (float)data.notes.size() * (cardH + gap);
         maxScrollNotes = std::max(0.0f, contentBottom - (H - 20.0f));
     } else if (data.s.tab == 1) {
-        // 计划
+        // 计划：一周条 + 选中日的任务列表
         float addY = H - 52.0f;
         WbHit add; add.id = 300; add.rc = Gdiplus::RectF(W - WB_PAD - 30, addY, 30, 30);
         hits.push_back(add);
 
+        WbHit prev; prev.id = 510; prev.rc = Gdiplus::RectF(250, 86, 20, 20);
+        hits.push_back(prev);
+        WbHit next; next.id = 511; next.rc = Gdiplus::RectF(274, 86, 20, 20);
+        hits.push_back(next);
+        WbHit todayBtn; todayBtn.id = 512; todayBtn.rc = Gdiplus::RectF(300, 86, 38, 20);
+        hits.push_back(todayBtn);
+
+        const float cellW = 42.0f, cellGap = 5.0f, cellY = 112.0f, cellH = 44.0f;
+        for (int i = 0; i < 7; ++i) {
+            WbHit cell; cell.id = 500 + i;
+            cell.rc = Gdiplus::RectF(WB_PAD + i * (cellW + cellGap), cellY, cellW, cellH);
+            hits.push_back(cell);
+        }
+
+        const std::vector<WbTask>& tasks = data.plans.count(selectedDay()) ? data.plans.at(selectedDay()) : std::vector<WbTask>();
         const float rowH = 38.0f;
-        float y = 148.0f - scrollTasks;
-        for (size_t i = 0; i < data.tasks.size(); ++i) {
+        float y = 196.0f - scrollTasks;
+        for (size_t i = 0; i < tasks.size(); ++i) {
             WbHit row; row.id = 1000 + (int)i;
             row.rc = Gdiplus::RectF(WB_PAD, y, W - 2 * WB_PAD - 56, rowH);
             hits.push_back(row);
@@ -689,7 +821,7 @@ void WbPanel::computeLayout() {
             hits.push_back(del);
             y += rowH;
         }
-        float contentBottom = 148.0f + (float)data.tasks.size() * rowH;
+        float contentBottom = 196.0f + (float)tasks.size() * rowH;
         maxScrollTasks = std::max(0.0f, contentBottom - (addY - 10.0f));
     } else {
         // 计时
@@ -752,10 +884,9 @@ void WbPanel::ensureEdits() {
         if (taskEdit) {
             SendMessageW(taskEdit, WM_SETFONT, (WPARAM)editFont, TRUE);
             SendMessageW(taskEdit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(0, 0));
-            SendMessageW(taskEdit, 0x1501 /* EM_SETCUEBANNER */, FALSE,
-                         (LPARAM)T(L"添加今日任务，回车确认", L"Add a task, press Enter").c_str());
             wbSetWindowTheme(taskEdit, L"", L"");
             wbHookEdit(taskEdit);
+            updateTaskCue();
         }
     }
 }
@@ -907,31 +1038,117 @@ void WbPanel::paintNotes(Gdiplus::Graphics& g) {
 
 void WbPanel::paintPlan(Gdiplus::Graphics& g) {
     const WbPalette& p = wbPalette(dark);
-    int total = (int)data.tasks.size(), done = 0;
-    for (const WbTask& t : data.tasks) if (t.done) ++done;
+    const bool eng = en();
+    const std::wstring today = wbTodayString();
+    const std::wstring sel = selectedDay();
+    const std::wstring weekStart = viewWeekStart();
 
-    wbDrawText(g, wbTodayLabel(en()), 11, true, p.text, Gdiplus::RectF(WB_PAD, 92, 190, 20));
-    std::wstring progress = wbFmt(L"%d/%d", done, total);
-    wbDrawText(g, progress, 11, true, total > 0 && done == total ? p.green : p.sub,
-               Gdiplus::RectF(WB_W - WB_PAD - 80, 92, 80, 20), Gdiplus::StringAlignmentFar);
+    // ===== 顶部：本周区间 + 翻周 / 回今天 =====
+    {
+        const std::wstring weekEnd = wbDateAddDays(weekStart, 6);
+        SYSTEMTIME a = wbDateToSys(weekStart), b = wbDateToSys(weekEnd);
+        std::wstring range = wbFmt(L"%d/%d - %d/%d", (int)a.wMonth, (int)a.wDay, (int)b.wMonth, (int)b.wDay);
+        std::wstring label;
+        if (planWeekOffset == 0) label = T(L"本周", L"This week");
+        else if (planWeekOffset == -1) label = T(L"上周", L"Last week");
+        else if (planWeekOffset == 1) label = T(L"下周", L"Next week");
+        else label = range;
+        wbDrawText(g, label, 11, true, p.text, Gdiplus::RectF(WB_PAD, 86, 96, 20));
+        if (label != range) {
+            wbDrawText(g, range, 9.5f, false, p.sub, Gdiplus::RectF(WB_PAD + 92, 86, 140, 20));
+        }
+
+        auto navBtn = [&](Gdiplus::RectF rc, const wchar_t* glyph, int id, bool wide) {
+            bool hot = hoverId == id;
+            wbFillRound(g, rc.X, rc.Y, rc.Width, rc.Height, 6.0f,
+                        hot ? p.cardHover : (dark ? Gdiplus::Color(255, 40, 40, 46) : Gdiplus::Color(255, 246, 246, 249)));
+            wbDrawText(g, glyph, wide ? 9.5f : 13, true, hot ? p.accent : p.sub, rc,
+                       Gdiplus::StringAlignmentCenter);
+        };
+        navBtn(Gdiplus::RectF(250, 86, 20, 20), L"‹", 510, false);
+        navBtn(Gdiplus::RectF(274, 86, 20, 20), L"›", 511, false);
+        navBtn(Gdiplus::RectF(300, 86, 38, 20), T(L"今天", L"Today").c_str(), 512, true);
+    }
+
+    // ===== 一周 7 天 =====
+    {
+        const float cellW = 42.0f, cellGap = 5.0f, cellY = 112.0f, cellH = 44.0f;
+        for (int i = 0; i < 7; ++i) {
+            const std::wstring day = wbDateAddDays(weekStart, i);
+            SYSTEMTIME st = wbDateToSys(day);
+            const bool isToday = (day == today);
+            const bool isSel = (day == sel);
+            bool hasTasks = false, allDone = true;
+            int n = 0, doneN = 0;
+            auto it = data.plans.find(day);
+            if (it != data.plans.end()) {
+                for (const WbTask& t : it->second) { ++n; if (t.done) ++doneN; else allDone = false; }
+                hasTasks = n > 0;
+            }
+            Gdiplus::RectF rc(WB_PAD + i * (cellW + cellGap), cellY, cellW, cellH);
+            Gdiplus::Color bg = p.card;
+            if (isSel) bg = p.accent;
+            else if (isToday) bg = dark ? Gdiplus::Color(255, 52, 46, 38) : p.accentSoft;
+            wbFillRound(g, rc.X, rc.Y, rc.Width, rc.Height, 9.0f, bg);
+            wbStrokeRound(g, rc.X, rc.Y, rc.Width, rc.Height, 9.0f,
+                          isSel ? p.accent : (isToday ? p.accent : p.border), 1.0f);
+
+            Gdiplus::Color numCol = isSel ? Gdiplus::Color(255, 255, 255, 255) : (isToday ? p.accent : p.text);
+            Gdiplus::Color wkCol = isSel ? Gdiplus::Color(230, 255, 255, 255) : p.sub;
+            wbDrawText(g, wbWeekdayShort(day, eng), 9, false, wkCol,
+                       Gdiplus::RectF(rc.X, rc.Y + 5, rc.Width, 12), Gdiplus::StringAlignmentCenter);
+            wbDrawText(g, wbFmt(L"%d", (int)st.wDay), 13, true, numCol,
+                       Gdiplus::RectF(rc.X, rc.Y + 16, rc.Width, 18), Gdiplus::StringAlignmentCenter);
+            if (hasTasks) {
+                Gdiplus::Color dot = isSel ? Gdiplus::Color(255, 255, 255, 255)
+                                          : (allDone ? p.green : p.accent);
+                int dots = std::min(n, 3);
+                float totalW = dots * 5.0f - 2.0f;
+                for (int d = 0; d < dots; ++d) {
+                    Gdiplus::SolidBrush db(dot);
+                    g.FillEllipse(&db, rc.X + (rc.Width - totalW) / 2 + d * 5.0f, rc.Y + rc.Height - 9.0f, 3.0f, 3.0f);
+                }
+            }
+        }
+    }
+
+    // ===== 选中日的任务 =====
+    const std::vector<WbTask> emptyList;
+    auto itSel = data.plans.find(sel);
+    const std::vector<WbTask>& tasks = (itSel != data.plans.end()) ? itSel->second : emptyList;
+    int total = (int)tasks.size(), done = 0;
+    for (const WbTask& t : tasks) if (t.done) ++done;
+
+    {
+        std::wstring title = wbMonthDayText(sel, eng) + L" · " + wbWeekdayShort(sel, eng);
+        if (sel == today) title += eng ? L" · Today" : L" · 今天";
+        wbDrawText(g, title, 11, true, p.text, Gdiplus::RectF(WB_PAD, 164, 220, 18));
+        std::wstring progress = wbFmt(L"%d/%d", done, total);
+        wbDrawText(g, progress, 11, true, total > 0 && done == total ? p.green : p.sub,
+                   Gdiplus::RectF(WB_W - WB_PAD - 80, 164, 80, 18), Gdiplus::StringAlignmentFar);
+    }
 
     // 进度条
-    float barY = 116.0f, barW = WB_W - 2 * WB_PAD;
-    wbFillRound(g, WB_PAD, barY, barW, 5.0f, 2.5f, p.track);
-    float ratio = total > 0 ? (float)done / (float)total : 0.0f;
-    if (ratio > 0) wbFillRound(g, WB_PAD, barY, std::max(5.0f, barW * ratio), 5.0f, 2.5f,
-                               total > 0 && done == total ? p.green : p.accent);
+    {
+        float barY = 184.0f, barW = WB_W - 2 * WB_PAD;
+        wbFillRound(g, WB_PAD, barY, barW, 5.0f, 2.5f, p.track);
+        float ratio = total > 0 ? (float)done / (float)total : 0.0f;
+        if (ratio > 0) wbFillRound(g, WB_PAD, barY, std::max(5.0f, barW * ratio), 5.0f, 2.5f,
+                                   total > 0 && done == total ? p.green : p.accent);
+    }
 
-    if (data.tasks.empty()) {
-        wbDrawText(g, T(L"今天还没有任务，在下面写一条吧", L"No tasks yet — add one below"), 10,
-                   false, p.sub, Gdiplus::RectF(WB_PAD, 170, WB_W - 2 * WB_PAD, 24),
+    if (tasks.empty()) {
+        std::wstring hint = (sel == today)
+            ? T(L"今天还没有任务，在下面写一条吧", L"No tasks yet — add one below")
+            : T(L"这一天还没有任务", L"Nothing planned on this day");
+        wbDrawText(g, hint, 10, false, p.sub, Gdiplus::RectF(WB_PAD, 220, WB_W - 2 * WB_PAD, 24),
                    Gdiplus::StringAlignmentCenter);
     }
 
-    for (size_t i = 0; i < data.tasks.size(); ++i) {
-        float y = 148.0f + (float)i * 38.0f - scrollTasks;
-        if (y + 38.0f < 140 || y > WB_H - 60) continue;
-        const WbTask& t = data.tasks[i];
+    for (size_t i = 0; i < tasks.size(); ++i) {
+        float y = 196.0f + (float)i * 38.0f - scrollTasks;
+        if (y + 38.0f < 190 || y > WB_H - 60) continue;
+        const WbTask& t = tasks[i];
         bool hot = hoverId == 1000 + (int)i;
 
         // 复选框
@@ -976,7 +1193,6 @@ void WbPanel::paintPlan(Gdiplus::Graphics& g) {
     bool plusHot = hoverId == 300;
     wbDrawText(g, L"＋", 15, true, plusHot ? p.accent : p.sub, plus, Gdiplus::StringAlignmentCenter);
 }
-
 void WbPanel::paintTimer(Gdiplus::Graphics& g) {
     const WbPalette& p = wbPalette(dark);
     const float cardW = WB_W - 2 * WB_PAD;
@@ -1730,6 +1946,66 @@ void WbPanel::addNote() {
     }
 }
 
+// -----------------------------------------------------------------------------
+// 计划表：一周视图
+// -----------------------------------------------------------------------------
+std::wstring WbPanel::viewWeekStart() const {
+    // 始终以「今天所在的周」为基准再偏移，避免和选中日所在周叠加
+    return wbDateAddDays(wbWeekStartOf(wbTodayString()), planWeekOffset * 7);
+}
+
+std::wstring& WbPanel::selectedDay() {
+    if (data.planSelected.size() != 10) {
+        data.planSelected = (data.planToday.size() == 10) ? data.planToday : wbTodayString();
+    }
+    return data.planSelected;
+}
+
+std::vector<WbTask>& WbPanel::selectedTasks() {
+    return data.plans[selectedDay()];
+}
+
+void WbPanel::updateTaskCue() {
+    if (!taskEdit) return;
+    const std::wstring day = selectedDay();
+    std::wstring cue = en()
+        ? (L"Add to " + wbMonthDayText(day, true) + L", press Enter")
+        : (L"添加到 " + wbMonthDayText(day, false) + L"，回车确认");
+    SendMessageW(taskEdit, 0x1501 /* EM_SETCUEBANNER */, FALSE, (LPARAM)cue.c_str());
+}
+
+void WbPanel::selectDay(const std::wstring& day) {
+    if (day.size() != 10) return;
+    data.planSelected = day;
+    planWeekOffset = wbDaysBetween(wbWeekStartOf(wbTodayString()), wbWeekStartOf(day)) / 7;
+    scrollTasks = 0.0f;
+    markDirty();
+    updateTaskCue();
+    if (hwnd) {
+        computeLayout();
+        placeEdits();
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
+}
+
+void WbPanel::shiftWeek(int weeks) {
+    planWeekOffset += weeks;
+    const std::wstring start = viewWeekStart();
+    const std::wstring end = wbDateAddDays(start, 6);
+    const std::wstring today = wbTodayString();
+    if (data.planSelected < start || data.planSelected > end) {
+        data.planSelected = (today >= start && today <= end) ? today : start;
+    }
+    scrollTasks = 0.0f;
+    markDirty();
+    updateTaskCue();
+    if (hwnd) {
+        computeLayout();
+        placeEdits();
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
+}
+
 void WbPanel::submitTask() {
     if (!taskEdit) return;
     int len = GetWindowTextLengthW(taskEdit);
@@ -1744,10 +2020,10 @@ void WbPanel::submitTask() {
     txt = txt.substr(b, e - b + 1);
     WbTask t;
     t.text = txt;
-    data.tasks.push_back(t);
+    selectedTasks().push_back(t);
     SetWindowTextW(taskEdit, L"");
     markDirty();
-    scrollTasks = std::max(0.0f, 148.0f + (float)data.tasks.size() * 38.0f - (WB_H - 120.0f));
+    scrollTasks = std::max(0.0f, 196.0f + (float)selectedTasks().size() * 38.0f - (WB_H - 120.0f));
     computeLayout();
     placeEdits();
     InvalidateRect(hwnd, nullptr, FALSE);
@@ -1933,7 +2209,19 @@ void WbPanel::onClick(const Gdiplus::RectF&, int id) {
         default:
             break;
     }
-    if (id >= 40 && id < 1000) {
+    // 一周视图：点某天、翻周、回到今天
+    if (id >= 500 && id <= 506) {
+        selectDay(wbDateAddDays(viewWeekStart(), id - 500));
+        return;
+    }
+    if (id == 510) { shiftWeek(-1); return; }
+    if (id == 511) { shiftWeek(1); return; }
+    if (id == 512) {
+        planWeekOffset = 0;
+        selectDay(wbTodayString());
+        return;
+    }
+    if (id >= 40 && id < 500) {
         int idx = id - 40;
         if (idx >= 0 && idx < (int)data.notes.size()) {
             data.notes.erase(data.notes.begin() + idx);
@@ -1949,9 +2237,10 @@ void WbPanel::onClick(const Gdiplus::RectF&, int id) {
     }
     if (id >= 1000 && id < 2000) {
         int idx = id - 1000;
-        if (idx >= 0 && idx < (int)data.tasks.size()) {
-            data.tasks[idx].done = !data.tasks[idx].done;
-            if (data.tasks[idx].done) MessageBeep(MB_OK);
+        std::vector<WbTask>& tasks = selectedTasks();
+        if (idx >= 0 && idx < (int)tasks.size()) {
+            tasks[idx].done = !tasks[idx].done;
+            if (tasks[idx].done) MessageBeep(MB_OK);
             markDirty();
             InvalidateRect(hwnd, nullptr, FALSE);
         }
@@ -1959,8 +2248,9 @@ void WbPanel::onClick(const Gdiplus::RectF&, int id) {
     }
     if (id >= 2000 && id < 3000) {
         int idx = id - 2000;
-        if (idx >= 0 && idx < (int)data.tasks.size()) {
-            data.tasks.erase(data.tasks.begin() + idx);
+        std::vector<WbTask>& tasks = selectedTasks();
+        if (idx >= 0 && idx < (int)tasks.size()) {
+            tasks.erase(tasks.begin() + idx);
             markDirty();
             computeLayout();
             InvalidateRect(hwnd, nullptr, FALSE);
@@ -2047,12 +2337,11 @@ void WbPanel::tick() {
         if (needPaint) InvalidateRect(hwnd, nullptr, FALSE);
     }
 
-    // 跨天滚动计划
-    if (!data.planDay.empty() && wideToUtf8(wbTodayString()) != data.planDay) {
+    // 跨天：任务留在各自日期（明天照样能看到今天的记录），只跟进「今天」与选中日
+    if (data.planToday.size() == 10 && data.planToday != wbTodayString()) {
         if (wbRollPlanDay(data)) {
-            data.planDay = wideToUtf8(wbTodayString());
             pomoDone = 0;
-            markDirty();
+            updateTaskCue();
             if (hwnd) { computeLayout(); placeEdits(); InvalidateRect(hwnd, nullptr, FALSE); }
         }
     }

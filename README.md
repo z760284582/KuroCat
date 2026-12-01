@@ -65,7 +65,7 @@ KuroCat is a black cat that sits on your desktop in front of a tiny keyboard and
 - **Skins & stats** — built-in Classic Black, Siamese, American Shorthair, Orange & White and Brown Mackerel Tabby, plus community `.kurocat` skins and `.kurokb` keyboards. 3 keyboard themes, 6+ eye colors, 5 sizes, a daily keystroke counter and live KPM.
 - **Three UI languages** — 简体中文 / English / Русский, in **Settings → Language** on every platform.
 - **Verified updates** — the in-app updater installs a release only when its SHA-256 matches the digest GitHub publishes for it (the China mirror is just a faster download source).
-- **Cat Workbench (Windows)** — a small panel docked next to the cat: sticky notes, today's plan, an off-work countdown lamp, a pomodoro timer and stretch reminders, all from the tray menu.
+- **Cat Workbench (Windows)** — a small panel docked next to the cat: sticky notes, a weekly plan, an off-work countdown lamp, a pomodoro timer and stretch reminders, all from the tray menu.
 
 <details>
 <summary><b>Built-in skins — 6-state previews</b></summary>
@@ -91,7 +91,7 @@ KuroCat is a black cat that sits on your desktop in front of a tiny keyboard and
 
 A small Windows-only panel that **docks next to the cat** and follows it around; click **Follow / Free** in the top-right corner to let it float, and drag the header to move it.
 
-Open it via **right-click the cat (or the tray icon) → 🧰 Cat Workbench → ✏️ Sticky notes / ✅ Today's plan / ⏱️ Off-work timer & pomodoro**.
+Open it via **right-click the cat (or the tray icon) → 🧰 Cat Workbench → ✏️ Sticky notes / ✅ Weekly plan / ⏱️ Off-work timer & pomodoro**.
 
 <p align="center">
   <img src="docs/screenshots/workbench-notes.png" width="230" alt="Sticky notes"/>
@@ -102,7 +102,7 @@ Open it via **right-click the cat (or the tray icon) → 🧰 Cat Workbench → 
 | Tab | What it does | How to use |
 | :--- | :--- | :--- |
 | **Notes** | Multiple colored sticky notes, saved as you type | “＋ New note”, then type straight into the note (IME-friendly, `Enter` for a new line); `×` deletes it |
-| **Plan** | Today's checklist with strike-through | Type in the bottom field and press `Enter`; click a row to toggle done; `×` deletes; unfinished items roll over to the next day |
+| **Plan** | A week at a glance (Mon–Sun) with each day keeping its own tasks | Click a date to switch days (days with tasks show dots); type in the bottom field and press `Enter` to add to the **selected day**; click a row to toggle done; `×` deletes; `‹ ›` changes weeks, `Today` jumps back. Yesterday's record is still there tomorrow |
 | **Timer** | Off-work countdown lamp, pomodoro, stretch reminders | `− / ＋` changes the clock-out time; the lamp goes green (>1h) → amber (<1h) → red (<15min) and switches to an overtime countdown after that; pomodoro has start / pause / reset and a gear for focus / break / long-break / rounds |
 
 - **Stretch reminders** keep working when the panel is closed: a speech bubble pops over the cat's head asking you to stand up, drink water or stretch, and the cat reacts.
