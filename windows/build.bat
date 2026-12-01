@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 setlocal
 cd /d "%~dp0"
 
@@ -24,7 +24,7 @@ if %ERRORLEVEL%==0 (
     if %ERRORLEVEL% neq 0 exit /b %ERRORLEVEL%
     g++ -std=c++17 -O2 -mwindows -municode -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -static ^
         src\main.cpp resource.o -o KuroCat.exe ^
-        -luser32 -lgdi32 -lgdiplus -lshell32 -ladvapi32 -lwinhttp -lwtsapi32 -lole32
+        -luser32 -lgdi32 -lgdiplus -lshell32 -ladvapi32 -lwinhttp -lwtsapi32 -lole32 -lhid
     if %ERRORLEVEL% neq 0 exit /b %ERRORLEVEL%
     del /q resource.o 2>nul
     echo ==> Built successfully with MinGW: %~dp0KuroCat.exe
