@@ -63,6 +63,25 @@
 - **🎨 Skins, Themes & Stats**
   - Built-in skins (Classic Black, Siamese, American Shorthair, Orange & White, Brown Mackerel Tabby) plus community `.kurocat` skins & `.kurokb` keyboards.
   - 3 keyboard themes, 6+ eye colors, 5 scale levels, daily keystroke counter, and live KPM stats.
+- **🧰 Cat Workbench: sticky notes, daily plan, off-work countdown & pomodoro (Windows)**
+  - A compact panel that docks next to the cat and follows it around (or free-floats); three tabs, one click each.
+  - **Sticky notes**: multiple colored notes with native IME-friendly editing, saved as you type.
+  - **Daily plan**: today's checklist with strike-through on completion; unfinished items roll over to the next day.
+  - **Off-work lamp**: set your clock-out time and watch the lamp go green (>1h) → amber (<1h) → red (<15min); after the time passes it switches to an overtime countdown with a breathing blink.
+  - **Pomodoro**: configurable focus / break / long-break / rounds, ring progress and tomato tally; when a round ends the cat pops a speech bubble.
+  - **Stretch reminders**: periodic nudges to stand up, drink water and stretch — the cat reacts along with you.
+
+<details>
+<summary><b>🧰 Workbench screenshots (Click to expand)</b></summary>
+<br/>
+
+<p align="center">
+  <img src="docs/screenshots/workbench-notes.png" width="230" alt="Sticky notes"/>
+  <img src="docs/screenshots/workbench-plan.png" width="230" alt="Daily plan"/>
+  <img src="docs/screenshots/workbench-timer.png" width="230" alt="Off-work countdown and pomodoro"/>
+</p>
+
+</details>
 
 <details>
 <summary><b>🖼️ Built-in Skin 6-State Previews (Click to expand)</b></summary>
@@ -105,11 +124,19 @@ open KuroCat.app
 </details>
 
 ### 🪟 Windows (Windows 7 SP1 / 8 / 10 / 11 x64)
-1. Download the single-file `KuroCat-Windows-x64.exe` (~**802 KB**, zero external runtime dependencies). Double-click to run; lives in the system tray.
+1. **Install (recommended)**: unzip `KuroCat-Windows-x64.zip` and double-click **`install.bat`**.
+   - No admin needed. Installs to `%LOCALAPPDATA%\Programs\KuroCat`, adds Start Menu shortcuts (**KuroCat** / **卸载 KuroCat**), then launches the app.
+   - Flags: `/desktop` desktop shortcut, `/autostart` run at login, `/nolaunch` don't start it, `/noshortcut` portable install, `/n` preview only.
+   - Or skip installing and just double-click `KuroCat.exe` — a single-file, zero-dependency portable build that lives in the system tray.
 2. While **Full Click-Through** is active, exit or open the menu anytime via:
    - Global hotkey: **`Ctrl + Alt + Shift + P`**;
    - Temporary unlock: hold **`Alt`** and right-click / drag the cat;
    - System tray icon, or **double-click `KuroCat.exe` again** to reset click-through and open the menu.
+3. **Uninstall**: Start Menu → **卸载 KuroCat**, or run `uninstall.bat` inside the install folder.
+   - Removes the program files, Start Menu / desktop shortcuts, the `HKCU\Software\KuroCat` registry settings, the autostart entry, and everything under `%APPDATA%\KuroCat` (imported skins, **sticky notes / plan / pomodoro**).
+   - Keep your skins: `uninstall.bat /keep-skins`. Preview only: `uninstall.bat /n`. No prompt: `uninstall.bat /y`.
+   - A custom skins folder picked in Settings is left untouched (the script prints its path).
+   - Using only the single-file `.exe`? Clean up manually: delete the exe, then `%APPDATA%\KuroCat` and `HKCU\Software\KuroCat`.
 
 <details>
 <summary>❓ Windows FAQ & Build from Source</summary>
@@ -118,13 +145,16 @@ open KuroCat.app
 - **Cat disappears in-game?** Switch the game from *Exclusive Fullscreen* to *Borderless / Windowed Fullscreen*.
 - **Still prompted to update after downloading?** An older process was still running; newer builds auto-close older instances on launch.
 
-**Build from source (MSVC / MinGW / CMake):**
+**Build `KuroCat.exe` from source:**
 ```bat
 cd windows
 build.bat
 :: Or via CMake
 cmake -B build && cmake --build build --config Release
 ```
+- With Visual Studio: run `build.bat` from the **x64 Native Tools Command Prompt for VS** (MSVC branch, ~**2 MB** single file).
+- Without VS: install [MSYS2](https://www.msys2.org/), run `pacman -S mingw-w64-x86_64-gcc`. `build.bat` automatically looks for `g++` in `%LOCALAPPDATA%\Programs\msys64\mingw64`, `C:\msys64\mingw64` and similar locations, and tells you what to install if it can't find one.
+- The resulting `windows\KuroCat.exe` runs by double-click; run `install.bat` to add it to the Start Menu.
 
 </details>
 
